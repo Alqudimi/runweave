@@ -114,12 +114,11 @@ def resume_runbook(
 ) -> ExecutionOutcome:
     store = store or SQLiteStateStore(runbook.state_dir / "state.sqlite3")
     store.initialize()
-    run = store.load_run(run_id_value)
+    store.load_run(run_id_value)
     current_digest = runbook_digest(runbook)
     plan_matches = (
         repair_plan.run_id == run_id_value
         and repair_plan.source_runbook_digest == current_digest
-        and run.runbook_digest == current_digest
     )
     if not plan_matches:
         raise RepairPlanStaleError(

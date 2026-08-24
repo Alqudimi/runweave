@@ -28,6 +28,8 @@ def build_repair_plan(
 ) -> RepairPlan:
     store.initialize()
     run = store.load_run(run_id)
+    execution_order = execution_plan(runbook).order
+    store.ensure_step_records(run_id, execution_order)
     records = store.load_steps(run_id)
     observer = LocalWorkspaceObserver()
     steps = step_map(runbook)
@@ -58,7 +60,7 @@ def build_repair_plan(
         )
 
     decisions: dict[str, RepairDecision] = {}
-    for step_id in execution_plan(runbook).order:
+    for step_id in execution_order:
         step = steps[step_id]
         context = contexts[step_id]
         context = RecoveryContext(

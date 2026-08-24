@@ -166,6 +166,19 @@ class SQLiteStateStore(StateStore):
                 "RUN_CREATED",
             )
 
+    def ensure_step_records(self, run_id: str, step_ids: tuple[str, ...]) -> None:
+        self.initialize()
+        with self._connection() as connection:
+            run = connection.execute(
+                "SELECT 1 FROM runs WHERE run_id = ?", (run_id,)
+            ).fetchone()
+            if run is None:
+                raise KeyError(f"Unknown run: {run_id}")
+            connection.executemany(
+                "INSERT OR IGNORE INTO steps(run_id, step_id, status) VALUES (?, ?, ?)",
+                [(run_id, step_id, StepStatus.PENDING.value) for step_id in step_ids],
+            )
+
     def load_run(self, run_id: str) -> RunRecord:
         self.initialize()
         with self._connection() as connection:
