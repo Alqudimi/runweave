@@ -37,6 +37,50 @@ def test_direct_execution_persists_state_and_repair_reuses_success(tmp_path: Pat
     assert plan.decisions[0].decision is Decision.REUSE
 
 
+def test_repair_handles_step_added_after_original_run(tmp_path: Path) -> None:
+    path = tmp_path / "runweave.yml"
+    path.write_text(
+        """schema_version: 1
+name: evolving
+root: .
+state_dir: .runweave
+steps:
+  - id: first
+    command: [python, -c, 'pass']
+    side_effect: PURE
+""",
+        encoding="utf-8",
+    )
+    original = load_runbook(path)
+    store = SQLiteStateStore(original.state_dir / "state.sqlite3")
+    outcome = execute_runbook(original, store)
+
+    path.write_text(
+        """schema_version: 1
+name: evolving
+root: .
+state_dir: .runweave
+steps:
+  - id: first
+    command: [python, -c, 'pass']
+    side_effect: PURE
+  - id: added
+    command: [python, -c, 'pass']
+    side_effect: PURE
+""",
+        encoding="utf-8",
+    )
+    changed = load_runbook(path)
+    plan = build_repair_plan(changed, outcome.run_id, store)
+    decisions = {item.step_id: item.decision for item in plan.decisions}
+    assert decisions["first"] is Decision.RERUN
+    assert decisions["added"] is Decision.RERUN
+
+    resumed = resume_runbook(changed, outcome.run_id, plan, store)
+    assert resumed.status is StepStatus.SUCCEEDED
+    assert store.load_steps(outcome.run_id)["added"].attempt_count == 1
+
+
 def test_direct_resume_retries_a_failed_step(tmp_path: Path) -> None:
     path = tmp_path / "runweave.yml"
     path.write_text(
